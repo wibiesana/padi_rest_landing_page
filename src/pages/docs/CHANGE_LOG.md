@@ -1,5 +1,31 @@
 # CHANGE LOG
 
+## v2.1.17 (2026-12-22)
+
+### 🐘 Modern PHP 8.4+ / 8.5 / 8.6 Template Modernization (`padi_template`)
+
+- **Strict Typing, Return Types & `readonly` Properties (`app/Controllers/*`, `app/Models/*`, `app/Middleware/*`, `app/Jobs/*`, `app/Routes/api.php`, `config/*`, `padi`, `tests/TestCase.php`)**:
+  - Added `declare(strict_types=1);` consistently across all controllers, models, jobs, routes, configuration files, CLI entrypoint (`padi`), migrations, and `tests/TestCase.php`.
+  - Added explicit return type declarations to all controller actions (`AuthController`, `UserController`, `SiteController`, `PasswordResetController`, `ExampleRBACController`, `ExampleRealtimeController`), with safe `return null;` handling after `databaseError()` in `UserController`.
+  - Marked immutable controller and middleware dependencies as `readonly` (`$model` in `AuthController`, `UserController`, `ExampleRBACController`; `$maxRequests` and `$windowSize` in `RateLimitMiddleware`).
+  - Added typed class constant `private const int REMEMBER_ME_TTL` in `AuthController` and reused it in `refresh()`.
+  - Added `#[\Override]` attribute to overridden lifecycle hooks (`beforeSave`, `afterSave`, `beforeDelete` in `User`; `setUp` in `tests/TestCase.php`).
+- **Modern Hashing, Safe Comparisons & Consistent Debug Checks (`User.php`, `RateLimitMiddleware.php`, `AuthController.php`, `PasswordResetController.php`, `SiteController.php`)**:
+  - Updated `User::beforeSave()` to detect existing password hashes via `password_get_info()['algo'] === null` and hash with `PASSWORD_DEFAULT` instead of hardcoded `strpos(..., '$2y$')` and `PASSWORD_BCRYPT`.
+  - Tightened `User::beforeDelete()` admin protection check from loose `$id == 1` to `!is_array($id) && (int)$id === 1`.
+  - Switched `RateLimitMiddleware` IP cache key hashing from `md5()` to `hash('xxh128', ...)`.
+  - Standardized `APP_DEBUG` boolean evaluation using `filter_var(Env::get('APP_DEBUG', false), FILTER_VALIDATE_BOOLEAN)` across `AuthController`, `PasswordResetController`, and `SiteController`.
+
+### 🛠️ Migrations, Tooling & Docker Improvements (`database/migrations/*`, `composer.json`, `phpunit.xml`, `Dockerfile`, `docker-compose*.yml`)
+
+- **Standardized Migrations & Rollback Fix (`001_create_users_table.php`, `002_create_password_resets_table.php`)**:
+  - Fixed table name typo in `001_create_users_table.php` `down()` (`DROP TABLE IF EXISTS user` → `users`).
+  - Standardized `002_create_password_resets_table.php` to the anonymous class (`return new class`) format using `DatabaseManager`, and refactored driver-specific DDL branches in both migrations with `match ($driver)`.
+- **Composer, PHPUnit 12 & Docker Updates (`composer.json`, `phpunit.xml`, `Dockerfile`, `docker-compose*.yml`)**:
+  - Re-enabled Composer runtime platform checks (removed `"platform-check": false`), added `test` and `lint` scripts in `composer.json`, and added a PHPUnit 12 `phpunit.xml` configuration.
+  - Pinned FrankenPHP base image to `dunglas/frankenphp:php8.4`, removed duplicate stage comment, and enabled `php.ini-production` in the `Dockerfile` production stage.
+  - Removed deprecated `version: "3.8"` key from `docker-compose.yml`, `docker-compose.standard.yml`, and `docker-compose.worker.yml`.
+
 ## v2.1.16 (2026-11-27)
 
 ### 🐘 PHP 8.5 / 8.6 Compatibility & Strict Type Safety (`File.php`, `Realtime.php`, `Database.php`, `DatabaseManager.php`, `Env.php`, `Console.php`, `SetupWizard.php`, `Generator.php`, `Router.php`)
