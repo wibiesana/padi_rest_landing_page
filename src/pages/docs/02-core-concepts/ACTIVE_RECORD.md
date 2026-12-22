@@ -740,7 +740,7 @@ $products = Product::find()->asArray()->all();
 
 ## 🔒 Model Security (Hidden Fields)
 
-Prevent sensitive data from leaking into your API responses by defining the `$hidden` property. These fields are automatically removed during `find()`, `all()`, `where()`, and `paginate()`.
+Prevent sensitive data from leaking into your API responses by defining the `$hidden` property. These fields are automatically removed during `find()`, `all()`, `where()`, `paginate()`, and eager-loaded relations (`with()` / `loadRelations()`), and are automatically excluded from `search()`.
 
 ```php
 class User extends ActiveRecord {
@@ -810,10 +810,11 @@ Inspired by **Yii Framework**, these hooks allow you to intercept data at variou
 ### Example: Password Hashing
 
 ```php
+#[\Override]
 protected function beforeSave(array &$data, bool $insert): bool
 {
-    if (isset($data['password'])) {
-        $data['password'] = password_hash($data['password'], PASSWORD_BCRYPT);
+    if (isset($data['password']) && password_get_info($data['password'])['algo'] === null) {
+        $data['password'] = password_hash($data['password'], PASSWORD_DEFAULT);
     }
     return true; // Return false to abort save
 }
@@ -849,7 +850,7 @@ class ExternalModel extends ActiveRecord {
 
 ### Column Cache Management
 
-In FrankenPHP worker mode, ActiveRecord caches table column metadata in a static array for performance. The cache persists across requests but is automatically cleared during graceful worker restart.
+In FrankenPHP worker mode, ActiveRecord caches table column metadata (plus an O(1) lookup map) in static arrays keyed by database connection and table (`{connection}:{table}`) to prevent multi-database collisions. Entries respect `COLUMNS_CACHE_TTL` (default `3600` seconds; set `0` to cache forever) and `table_count` cache keys are similarly scoped per connection. The cache is automatically cleared during graceful worker restart.
 
 ```php
 // Manual cache clear (rarely needed)
@@ -858,7 +859,7 @@ ActiveRecord::clearColumnsCache();
 
 ### Batch Insert Chunking
 
-Shared hosting often has low `max_allowed_packet` limits. The `batchInsert()` method automatically chunks large datasets to avoid exceeding these limits.
+Shared hosting often has low `max_allowed_packet` limits. The `batchInsert()` method automatically chunks large datasets to avoid exceeding these limits and wraps multi-chunk inserts in a worker-mode-safe atomic transaction—starting a transaction only when one is not already active and rolling back on any `\Throwable` so open transactions never leak across FrankenPHP worker requests. Likewise, `loadRelations()` automatically chunks large `IN (...)` queries in batches of 500 IDs for SQLite and large datasets.
 
 ```php
 // Default chunk size: 500 rows per INSERT

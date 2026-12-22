@@ -26,6 +26,21 @@
   - Pinned FrankenPHP base image to `dunglas/frankenphp:php8.4`, removed duplicate stage comment, and enabled `php.ini-production` in the `Dockerfile` production stage.
   - Removed deprecated `version: "3.8"` key from `docker-compose.yml`, `docker-compose.standard.yml`, and `docker-compose.worker.yml`.
 
+### ⚡ ActiveRecord Security, Performance & FrankenPHP Worker-Mode Hardening (`ActiveRecord.php`)
+
+- **Eager Loading & Relation Security (`loadRelations()`, `getRelationConfig()`, `search()`)**:
+  - Stripped `$relatedModel->getHidden()` fields from eager-loaded `belongsTo`, `hasOne`, `hasMany`, and `belongsToMany` results so sensitive columns (e.g., `password`, `remember_token`) never leak through relations.
+  - Blocked base `ActiveRecord` methods (e.g., `deleteAll`, `clearColumnsCache`) from being invoked as relation names in `loadRelations()` and `getRelationConfig()`, and validated returned relation configuration arrays.
+  - Excluded `$hidden` columns from `ActiveRecord::search()` and validated searchable column identifiers.
+- **Query Safety & Parameter Isolation (`paginate()`, `where()`, `all()`, `findByPk()`, `insertRecord()`, `updateRecord()`, `updateAll()`, `upsert()`)**:
+  - Prefixed `paginate()` condition placeholders with `:where_` to prevent collisions with `:limit` and `:offset`.
+  - Added empty-data guards after `filterFillable()` + `beforeSave()` in write methods (`insertRecord`, `updateRecord`, `updateAll`, `upsert`) and safe empty-condition handling in `where([])`.
+  - Standardized column validation via `validateIdentifier(..., true)` across `all()`, `findByPk()`, and `where()`.
+- **Performance & FrankenPHP Worker-Mode Safety (`getTableColumns()`, `hideFields()`, `with()`, `loadRelations()`, `batchInsert()`)**:
+  - Scoped column metadata caches (`$columnsCache`, `$columnsMapCache`, `$columnsCacheTtl`) and `table_count` cache keys by connection (`{connection}:{table}`) to prevent multi-database collisions, with O(1) column map lookup in `beforeSave()` / `search()` and full cleanup in `ActiveRecord::clearColumnsCache()`.
+  - Chunked `loadRelations()` `IN (...)` queries in batches of 500 IDs with query duration logging via `Database::logQuery()`.
+  - Wrapped `batchInsert()` in a worker-mode-safe atomic transaction (`beginTransaction()` only when not already in a transaction, with guaranteed `rollBack()` on any `\Throwable`), pre-flipped `$fillable` once per batch, and optimized `hideFields()` (`array_diff_key`) and `with()` (`array_push` + `str_contains`).
+
 ## v2.1.16 (2026-11-27)
 
 ### 🐘 PHP 8.5 / 8.6 Compatibility & Strict Type Safety (`File.php`, `Realtime.php`, `Database.php`, `DatabaseManager.php`, `Env.php`, `Console.php`, `SetupWizard.php`, `Generator.php`, `Router.php`)
